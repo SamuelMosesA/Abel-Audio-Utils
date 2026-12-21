@@ -225,6 +225,7 @@ func LoadConfig(path string) (*Config, error) {
 		cfg.AILanguages = []AILanguage{
 			{Code: "en", Name: "English"},
 			{Code: "nl", Name: "Dutch"},
+			{Code: "pt", Name: "Português (Portugal)"},
 			{Code: "pt-BR", Name: "Português (Brasil)"},
 			{Code: "es", Name: "Spanish"},
 			{Code: "fr", Name: "French"},

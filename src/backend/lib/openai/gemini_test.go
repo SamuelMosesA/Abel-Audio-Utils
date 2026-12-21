@@ -19,6 +19,7 @@ func TestGeminiStream(t *testing.T) {
 		lang, code, caption string
 		original            bool
 	}{
+		{"pt", "pt-PT", "Graça", false},
 		{"Português (Brasil)", "pt-BR", "Graça", false},
 		{"en", "en", "Grace", true},
 	} {
@@ -92,5 +93,7 @@ func TestGeminiStream(t *testing.T) {
 			assert.NotContains(t, g.setup(tc.lang)["setup"], "systemInstruction")
 		})
 	}
-	assert.Equal(t, "pt", openAITarget("pt-BR"))
+	for _, code := range []string{"pt", "pt-PT", "pt-BR"} {
+		assert.Equal(t, "pt", openAITarget(code))
+	}
 }

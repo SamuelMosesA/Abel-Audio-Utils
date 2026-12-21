@@ -131,7 +131,7 @@
                             placeholder="This is an English sermon at a Baptist church. Use familiar biblical terminology and preserve Scripture references."></textarea>
                     </label>
                 {:else}
-                    <p class="text-xs text-muted-foreground">OpenAI uses general Portuguese for Brazilian Portuguese feeds. Prompts apply only to Gemini.</p>
+                    <p class="text-xs text-muted-foreground">OpenAI uses general Portuguese for both feeds. Choose Gemini for regional accents. Prompts apply only to Gemini.</p>
                 {/if}
                 {#if !saved[provider]}
                     <p class="text-xs text-destructive">Add {provider}_api_key to config.yaml and restart Abel to use this provider.</p>

@@ -115,6 +115,8 @@ func TestProviderConfig(t *testing.T) {
 	assert.Equal(t, "openai", cfg.AIProvider)
 	assert.Equal(t, "env-key", cfg.GeminiAPIKey)
 	assert.Equal(t, "gemini-4-live-translate", cfg.GeminiTranslateModel)
+	assert.Equal(t, "pt", cfg.ResolveLanguageCode("Português (Portugal)"))
+	assert.Equal(t, "pt-BR", cfg.ResolveLanguageCode("Português (Brasil)"))
 	assert.Equal(t, "pt-BR", cfg.ResolveLanguageCode("pt-br"))
 	require.NoError(t, os.WriteFile(path, []byte("ai_provider: gemini\ngemini_api_key: yaml-key\ngemini_prompt: Sermon\n"), 0600))
 	cfg, err = LoadConfig(path)

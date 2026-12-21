@@ -45,7 +45,7 @@ Abel (anti-babel) is a high-performance, web-based audio recording, AI translati
 
 ### macOS Installation
 
-Already running Abel? See the [Mac upgrade, Gemini setup and rollback guide](docs/gemini-mac.md).
+Already running Abel? See the [Mac upgrade and Gemini setup guide](docs/gemini-mac.md).
 
 #### Option 1: Standalone Official Installer (Recommended)
 Installs all dependencies directly from their official vendor packages/websites (Node.js from `nodejs.org`, Go from `go.dev`, FFmpeg from official static builds, PortAudio from `portaudio.com`, pkg-config, and Docker Desktop from `docker.com`). Then compiles Abel and installs a macOS `launchd` daemon so Abel and its Docker Compose stack start automatically on system boot:

@@ -30,7 +30,7 @@ func (g geminiClient) setup(language string) map[string]any {
 		code = g.cfg.AIOriginalLanguage
 	}
 	if code == "pt" {
-		code = "pt-BR"
+		code = "pt-PT" // Keep the existing /pt feed for Portugal.
 	}
 	setup := map[string]any{
 		"model": "models/" + strings.TrimPrefix(g.cfg.GeminiTranslateModel, "models/"),

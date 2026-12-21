@@ -17,3 +17,13 @@ type Translator interface {
 	SetOnStateChange(fn func())
 	GetListenerCount(language string) int
 }
+
+type ProviderSettings struct {
+	Provider string `json:"provider"`
+	Prompt   string `json:"prompt"`
+}
+
+type ProviderControl interface {
+	Settings() ProviderSettings
+	Configure(ProviderSettings) error
+}

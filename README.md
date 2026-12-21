@@ -11,7 +11,7 @@ Abel (anti-babel) is a high-performance, web-based audio recording, AI translati
 - **File Management**: Play processed MP3s and create revised trims from the browser. Original recordings and imported audio remain in storage.
 - **Cloud Integration**: Automatically push the initial and manually trimmed MP3s to the configured cloud drive directory, using readable date-based filenames and numbered copies when names collide.
 - **Multi-Client Sync**: WebSocket-based state synchronization across multiple open tabs.
-- **AI Live Subtitles & Translation**: Real-time translation and transcription via **OpenAI Realtime API** with Server-Sent Events (SSE) subtitle delivery.
+- **AI Live Subtitles & Translation**: Real-time translation and transcription via **OpenAI Realtime** or [**Gemini Live Translate**](docs/gemini-mac.md) with Server-Sent Events (SSE) subtitle delivery.
 - **Centralized Telemetry**: Full OpenTelemetry OTLP integration emitting structured application logs (`slog` log handler) and performance metrics (loop latency, write latency, active/dropped connections, AI token consumption).
 - **Client Error Hook**: Automatic collection of frontend runtime crashes, pushing stack traces back to the server telemetry pipeline.
 - **Production Packaging**: Native macOS Homebrew Tap formula with a background service (`launchd`).
@@ -44,6 +44,8 @@ Abel (anti-babel) is a high-performance, web-based audio recording, AI translati
    ```
 
 ### macOS Installation
+
+Already running Abel? See the [Mac upgrade, Gemini setup and rollback guide](docs/gemini-mac.md).
 
 #### Option 1: Standalone Official Installer (Recommended)
 Installs all dependencies directly from their official vendor packages/websites (Node.js from `nodejs.org`, Go from `go.dev`, FFmpeg from official static builds, PortAudio from `portaudio.com`, pkg-config, and Docker Desktop from `docker.com`). Then compiles Abel and installs a macOS `launchd` daemon so Abel and its Docker Compose stack start automatically on system boot:

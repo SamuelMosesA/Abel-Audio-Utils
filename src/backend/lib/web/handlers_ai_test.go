@@ -2,6 +2,7 @@ package web
 
 import (
 	"abel/src/backend/lib/config"
+	"abel/src/backend/lib/openai"
 	"abel/src/backend/lib/state"
 	"bytes"
 	"context"
@@ -138,4 +139,33 @@ func TestSubtitlesHandlerRejectsBlockedLanguage(t *testing.T) {
 
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 	assert.Contains(t, w.Body.String(), "blocked")
+}
+
+func TestProviderAdmin(t *testing.T) {
+	app := state.NewAppState("", "")
+	cfg := &config.Config{GeminiAPIKey: "secret-test-key", SessionSecret: "test"}
+	manager, _ := openai.NewOpenAIManager(cfg, app, "", "", "", "", "en")
+	app.Translator = manager
+	router := setupTestRouter(app, cfg)
+	call := func(method, body string, auth bool, code int) {
+		req := httptest.NewRequest(method, "/api/ai/provider", bytes.NewBufferString(body))
+		if auth {
+			req.Header.Set("X-Test-Auth", "true")
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		assert.Equal(t, code, w.Code)
+		assert.NotContains(t, w.Body.String(), cfg.GeminiAPIKey)
+	}
+	const request = `{"provider":"gemini","prompt":"Sermon"}`
+	call("GET", "", false, 401)
+	call("POST", request, false, 401)
+	call("POST", `{"provider":"unknown"}`, true, 400)
+	call("POST", `{"provider":"openai"}`, true, 409)
+	call("POST", request, true, 200)
+	assert.Equal(t, state.ProviderSettings{Provider: "gemini", Prompt: "Sermon"}, manager.Settings())
+	manager.SetEnabled(true)
+	call("POST", `{"provider":"gemini","prompt":"changed"}`, true, 409)
+	assert.Equal(t, "Sermon", manager.Settings().Prompt)
+	call("GET", "", true, 200)
 }

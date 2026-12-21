@@ -3,6 +3,8 @@ package openai
 import (
 	"context"
 	"encoding/base64"
+	"errors"
+	"sync"
 	"sync/atomic"
 
 	"abel/src/backend/lib/config"
@@ -96,6 +98,7 @@ type RealtimeSession struct {
 
 // OpenAIManager is a wrapper that delegates to separate Transcription and Translation managers
 type OpenAIManager struct {
+	settingsMu       sync.Mutex
 	Config           *config.Config
 	OriginalLanguage string // Normalized code (e.g., "en")
 	Transcriber      *TranscriptionManager
@@ -116,6 +119,12 @@ func NewOpenAIManager(cfg *config.Config, appState *state.AppState, apiKey, tran
 	transcriber, _ := NewTranscriptionManager(cfg, appState, apiKey, transcribeModel, originalLang, 100, 1000, 100)
 	translator, _ := NewTranslationManager(cfg, appState, apiKey, translateModel, voice, originalLang, 100, 1000, 100)
 
+	settings := state.ProviderSettings{Provider: cfg.AIProvider, Prompt: cfg.GeminiPrompt}
+	if settings.Provider == "" {
+		settings.Provider = "openai"
+	}
+	translator.settings = settings
+	transcriber.settings = settings
 	return &OpenAIManager{
 		Config:           cfg,
 		OriginalLanguage: originalLang,
@@ -125,6 +134,8 @@ func NewOpenAIManager(cfg *config.Config, appState *state.AppState, apiKey, tran
 }
 
 func (m *OpenAIManager) SetEnabled(enabled bool) {
+	m.settingsMu.Lock()
+	defer m.settingsMu.Unlock()
 	m.Enabled.Store(enabled)
 	m.Transcriber.SetEnabled(enabled)
 	m.Translator.SetEnabled(enabled)
@@ -232,4 +243,29 @@ func DecodeAudioDelta(delta64 string, targetRate int) ([]float32, error) {
 	}
 
 	return floats, nil
+}
+
+func (m *OpenAIManager) Settings() state.ProviderSettings {
+	m.settingsMu.Lock()
+	defer m.settingsMu.Unlock()
+	return m.Translator.settings
+}
+
+// Configure only changes future sessions, after the master switch has stopped streaming.
+func (m *OpenAIManager) Configure(settings state.ProviderSettings) error {
+	m.settingsMu.Lock()
+	defer m.settingsMu.Unlock()
+	if m.Enabled.Load() {
+		return errors.New("disable AI before changing provider or prompt")
+	}
+	if !m.Config.HasProviderKey(settings.Provider) {
+		return errors.New("configure the selected provider API key and restart Abel")
+	}
+	m.Translator.Mu.Lock()
+	m.Translator.settings = settings
+	m.Translator.Mu.Unlock()
+	m.Transcriber.Mu.Lock()
+	m.Transcriber.settings = settings
+	m.Transcriber.Mu.Unlock()
+	return nil
 }

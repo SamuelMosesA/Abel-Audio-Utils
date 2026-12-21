@@ -179,6 +179,11 @@ func StreamHandler(appState *state.AppState, cfg *config.Config, broadcaster Aud
 		}
 
 		if language != "default" {
+			language = cfg.ResolveLanguageCode(language)
+			if !cfg.HasLanguage(language) {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Unknown AI language"})
+				return
+			}
 			resolved := cfg.ResolveLanguageName(language)
 			if appState.IsLanguageBlocked(language) || appState.IsLanguageBlocked(resolved) {
 				logger.Warn("Audio stream requested for blocked language", slog.String("stream.language", language))

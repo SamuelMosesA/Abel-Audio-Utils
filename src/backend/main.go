@@ -102,8 +102,8 @@ func main() {
 	})
 
 	// Initialize AI Translation/Transcription Manager
-	if cfg.OpenAIAPIKey == "" {
-		logger.Warn("OpenAI API Key not set. Real-time translation/transcription will be unavailable.")
+	if !cfg.HasProviderKey(cfg.AIProvider) {
+		logger.Warn("Selected AI provider key not set. Real-time translation/transcription will be unavailable.")
 	}
 
 	tm, initErr := openai.NewOpenAIManager(cfg, appState, cfg.OpenAIAPIKey, cfg.OpenAITranslateModel, cfg.OpenAITranscribeModel, cfg.OpenAIVoice, cfg.AIOriginalLanguage)
@@ -120,7 +120,7 @@ func main() {
 				s.SetBlocked(lang.Code, true)
 			}
 		})
-		logger.Info("Translation manager ready", slog.String("provider", "openai"))
+		logger.Info("Translation manager ready", slog.String("provider", cfg.AIProvider))
 	}
 
 	allDevices, _ := pa.Devices()
@@ -144,7 +144,7 @@ func main() {
 	r := web.NewRouter(appState, cfg, broadcaster, staticFiles)
 
 	logger.Info("Web UI active", slog.String("url", "http://"+web.GetLocalIP()+":"+cfg.Port))
-	if err := r.Run("0.0.0.0:" + cfg.Port); err != nil {
+	if err := r.Run(os.Getenv("ABEL_BIND_HOST") + ":" + cfg.Port); err != nil {
 		logger.Error("Web server terminated", slog.Any("error", err))
 		os.Exit(1)
 	}

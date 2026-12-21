@@ -32,3 +32,17 @@ func DecodeAIDelta(delta64 string, appState *state.AppState, cfg *config.Config)
 	targetRate := ResolveSampleRate(appState, cfg)
 	return audio_processing.DecodeAudioDelta(delta64, targetRate)
 }
+
+func providerPCM(chunk []float32, app *state.AppState, cfg *config.Config, gemini bool) []byte {
+	if gemini {
+		return audio_processing.DownsampleStereoToMonoPCM(chunk, ResolveSampleRate(app, cfg), 16000)
+	}
+	return DownsampleChunkForAI(chunk, app, cfg)
+}
+
+func openAITarget(code string) string {
+	if code == "pt-BR" || code == "pt-PT" {
+		return "pt"
+	}
+	return code
+}

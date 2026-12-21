@@ -26,7 +26,11 @@ storage_location: "./recordings"
 # Target directory for the "Push to Cloud" feature.
 cloud_drive_location: "./cloud_drive"
 
-# Translation (OpenAI)
+# Translation defaults. Admin changes last until Abel restarts.
+ai_provider: "openai" # openai or gemini
+# gemini_api_key: "YOUR_API_KEY_HERE" # or set GEMINI_API_KEY
+gemini_translate_model: "gemini-4-live-translate"
+# gemini_prompt: "This is an English sermon at a Baptist church. Use familiar biblical terminology and preserve Scripture references."
 # openai_api_key: "YOUR_API_KEY_HERE"
 openai_translate_model: "gpt-realtime-translate"
 openai_transcribe_model: "gpt-realtime-whisper"
@@ -37,7 +41,7 @@ ai_original_language: "en"
 ai_languages:
   - { code: "en", name: "English" }
   - { code: "nl", name: "Dutch" }
-  - { code: "pt", name: "Portuguese" }
+  - { code: "pt-BR", name: "Português (Brasil)" }
   - { code: "es", name: "Spanish" }
   - { code: "fr", name: "French" }
   - { code: "ru", name: "Russian" }

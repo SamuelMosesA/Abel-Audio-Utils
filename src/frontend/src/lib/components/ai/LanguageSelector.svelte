@@ -12,7 +12,7 @@
   const languages = [
     { code: 'en', name: 'English' },
     { code: 'nl', name: 'Dutch' },
-    { code: 'pt', name: 'Portuguese' },
+    { code: 'pt-BR', name: 'Português (Brasil)' },
     { code: 'es', name: 'Spanish' },
     { code: 'fr', name: 'French' },
     { code: 'de', name: 'German' },

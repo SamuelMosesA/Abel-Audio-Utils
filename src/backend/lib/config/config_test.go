@@ -105,3 +105,21 @@ func TestResolveSessionSecret(t *testing.T) {
 		assert.Len(t, secret, 32)
 	})
 }
+
+func TestProviderConfig(t *testing.T) {
+	t.Setenv("GEMINI_API_KEY", " env-key ")
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("port: '8080'\n"), 0600))
+	cfg, err := LoadConfig(path)
+	require.NoError(t, err)
+	assert.Equal(t, "openai", cfg.AIProvider)
+	assert.Equal(t, "env-key", cfg.GeminiAPIKey)
+	assert.Equal(t, "gemini-4-live-translate", cfg.GeminiTranslateModel)
+	assert.Equal(t, "pt-BR", cfg.ResolveLanguageCode("pt-br"))
+	require.NoError(t, os.WriteFile(path, []byte("ai_provider: gemini\ngemini_api_key: yaml-key\ngemini_prompt: Sermon\n"), 0600))
+	cfg, err = LoadConfig(path)
+	require.NoError(t, err)
+	assert.Equal(t, "gemini", cfg.AIProvider)
+	assert.Equal(t, "yaml-key", cfg.GeminiAPIKey)
+	assert.Equal(t, "Sermon", cfg.GeminiPrompt)
+}

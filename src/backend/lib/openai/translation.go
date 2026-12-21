@@ -25,6 +25,7 @@ import (
 )
 
 type TranslationManager struct {
+	settings           state.ProviderSettings
 	Config             *config.Config
 	AppState           *state.AppState
 	APIKey             string
@@ -167,6 +168,9 @@ func (m *TranslationManager) GetChannel(language string) chan []float32 {
 		return session.AudioOut
 	}
 
+	if !m.Enabled.Load() {
+		return nil
+	}
 	audioOut := make(chan []float32, m.AudioOutBufferSize)
 	audioIn := make(chan []byte, m.AudioInBufferSize)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -178,7 +182,20 @@ func (m *TranslationManager) GetChannel(language string) chan []float32 {
 		cancel:   cancel,
 	}
 	m.Sessions.Store(language, session)
-	go m.runSession(session)
+	if m.settings.Provider == "gemini" {
+		client := geminiClient{cfg: m.Config, app: m.AppState, prompt: m.settings.Prompt, original: false, broadcast: func(text string) {
+			m.Mu.Lock()
+			defer m.Mu.Unlock()
+			BroadcastSubtitle(&m.Subscribers, language, text)
+		}}
+		go func() {
+			defer m.Sessions.Delete(language)
+			defer close(session.AudioOut)
+			client.run(session)
+		}()
+	} else {
+		go m.runSession(session)
+	}
 	return audioOut
 }
 
@@ -190,7 +207,10 @@ func (m *TranslationManager) OnNewAudioChunk(chunk []float32) {
 	if !m.Enabled.Load() {
 		return
 	}
-	pcm := DownsampleChunkForAI(chunk, m.AppState, m.Config)
+	m.Mu.Lock()
+	gemini := m.settings.Provider == "gemini"
+	m.Mu.Unlock()
+	pcm := providerPCM(chunk, m.AppState, m.Config, gemini)
 	if len(pcm) == 0 {
 		return
 	}
@@ -200,6 +220,9 @@ func (m *TranslationManager) OnNewAudioChunk(chunk []float32) {
 	// so a failing dial cannot spin.
 	m.Subscribers.Range(func(lang string, _ []chan string) bool {
 		if m.isOriginalLanguage(lang) {
+			return true
+		}
+		if m.AppState != nil && m.AppState.IsLanguageBlocked(lang) {
 			return true
 		}
 		if _, ok := m.Sessions.Load(lang); ok {
@@ -359,7 +382,7 @@ func (m *TranslationManager) serve(s *RealtimeSession, conn *websocket.Conn, pen
 		Session: SessionConfig{
 			Audio: &AudioConfig{
 				Output: &OutputConfig{
-					Language: s.Language,
+					Language: openAITarget(m.Config.ResolveLanguageCode(s.Language)),
 				},
 			},
 		},
@@ -369,7 +392,15 @@ func (m *TranslationManager) serve(s *RealtimeSession, conn *websocket.Conn, pen
 	}
 
 	readErr := make(chan error, 1)
-	go m.readLoop(s, conn, readErr)
+	readerDone := make(chan struct{})
+	go func() {
+		defer close(readerDone)
+		m.readLoop(s, conn, readErr)
+	}()
+	defer func() {
+		conn.Close()
+		<-readerDone
+	}()
 
 	for pending.Len() > 0 {
 		chunk := pending.Pop()
@@ -446,7 +477,9 @@ func (m *TranslationManager) readLoop(s *RealtimeSession, conn *websocket.Conn, 
 			}
 		case "session.output_transcript.delta":
 			delta, _ := raw["delta"].(string)
+			m.Mu.Lock()
 			BroadcastSubtitle(&m.Subscribers, s.Language, delta)
+			m.Mu.Unlock()
 		case "response.done":
 			if respObj, ok := raw["response"].(map[string]interface{}); ok {
 				if usage, ok := respObj["usage"].(map[string]interface{}); ok {

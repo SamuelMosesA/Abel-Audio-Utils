@@ -5,15 +5,19 @@ import "encoding/base64"
 // DownsampleStereoToMonoPCM24k converts stereo float32 samples at srcRate
 // into 24kHz mono 16-bit little-endian PCM bytes suitable for speech recognition and OpenAI Realtime.
 func DownsampleStereoToMonoPCM24k(chunk []float32, srcRate int) []byte {
-	if len(chunk) < 2 {
+	return DownsampleStereoToMonoPCM(chunk, srcRate, OpenAIRate)
+}
+
+// DownsampleStereoToMonoPCM mixes stereo into little-endian PCM16 at the provider rate.
+func DownsampleStereoToMonoPCM(chunk []float32, srcRate, dstRate int) []byte {
+	if len(chunk) < 2 || dstRate <= 0 {
 		return nil
 	}
 	if srcRate <= 0 {
 		srcRate = DefaultWavSampleRate
 	}
-	dstRate := OpenAIRate
 
-	// If source rate is already 24kHz, simply mix stereo down to mono and convert to PCM16
+	// If source rate is already at the target rate, simply mix stereo down to mono and convert to PCM16
 	if srcRate == dstRate {
 		monoLen := len(chunk) / 2
 		downsampled := make([]int16, monoLen)

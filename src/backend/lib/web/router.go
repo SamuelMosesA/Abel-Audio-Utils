@@ -168,6 +168,8 @@ func RegisterAdminRoutes(r *gin.RouterGroup, appState *state.AppState, cfg *conf
 		r.PATCH("/audio/config", UpdateAudioConfig(appState, cfg))
 		r.POST("/audio/restart", RestartAudioEngine(appState, cfg))
 		r.POST("/recordings", CreateRecording(appState, cfg, processor))
+		r.GET("/ai/provider", AIProviderSettings(appState, cfg))
+		r.POST("/ai/provider", AIProviderSettings(appState, cfg))
 		r.POST("/ai/streams", UpdateAIStreams(appState, cfg))
 		r.GET("/system/changelog", ChangeLogHandler(appState))
 		r.GET("/recordings/files", ListRecordingFiles(cfg))

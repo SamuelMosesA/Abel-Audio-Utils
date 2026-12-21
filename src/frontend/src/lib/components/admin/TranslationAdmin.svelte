@@ -6,9 +6,42 @@
     import Button from "../ui/Button.svelte";
     import { Languages, Users, RotateCcw, Ban, CheckCircle2 } from "lucide-svelte";
 
+    import { fetchWithSync } from "$lib/utils/api";
+
+    type Provider = "openai" | "gemini";
+    type Settings = { provider: Provider, prompt: string, model: string, openai: boolean, gemini: boolean };
+    let saved = $state<Settings>();
+    let provider = $state<Provider>("openai");
+    let prompt = $state("");
+    let busy = $state(false);
+    let error = $state("");
+    const dirty = $derived(saved && (saved.provider !== provider || saved.prompt !== prompt));
+
+    async function settings(save = false) {
+        busy = true;
+        error = "";
+        try {
+            const response = await fetchWithSync("/api/ai/provider", save ? {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ provider, prompt })
+            } : {});
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Could not load AI settings");
+            saved = data;
+            provider = data.provider;
+            prompt = data.prompt;
+        } catch (e) {
+            error = e instanceof Error ? e.message : "Could not update AI settings";
+        } finally {
+            busy = false;
+        }
+    }
+
     let refreshing = $state(false);
 
     onMount(() => {
+        void settings();
         void ai.fetchConfig();
         void ai.sync();
     });
@@ -18,6 +51,7 @@
         refreshing = true;
         try {
             await ai.refreshAIStreams();
+            if (!dirty) await settings();
         } finally {
             refreshing = false;
         }
@@ -73,12 +107,44 @@
                     variant={ai.aiMasterEnabled ? "destructive" : "primary"}
                     size="sm"
                     onclick={toggleMaster}
+                    disabled={!ai.aiMasterEnabled && (busy || !saved || !saved[provider] || dirty)}
                 >
                     {ai.aiMasterEnabled ? "Disable AI" : "Enable AI"}
                 </Button>
             </div>
         </div>
 
+        {#if saved}
+            <fieldset disabled={busy || ai.aiMasterEnabled} class="space-y-3 rounded-lg border border-border p-3.5 text-sm">
+                <label class="block font-medium">
+                    Translation provider
+                    <select class="mt-1 block w-full rounded-md border border-border bg-background p-2 disabled:opacity-70" bind:value={provider}>
+                        <option value="openai">OpenAI</option>
+                        <option value="gemini">Gemini · {saved.model}</option>
+                    </select>
+                </label>
+                {#if provider === "gemini"}
+                    <label class="block font-medium">
+                        Translation prompt (optional)
+                        <textarea bind:value={prompt} maxlength="4000" rows="3"
+                            class="mt-1 block w-full rounded-md border border-border bg-background p-2 font-normal"
+                            placeholder="This is an English sermon at a Baptist church. Use familiar biblical terminology and preserve Scripture references."></textarea>
+                    </label>
+                {:else}
+                    <p class="text-xs text-muted-foreground">OpenAI uses general Portuguese for both feeds. Choose Gemini for regional accents. Prompts apply only to Gemini.</p>
+                {/if}
+                {#if !saved[provider]}
+                    <p class="text-xs text-destructive">Add {provider}_api_key to config.yaml and restart Abel to use this provider.</p>
+                {/if}
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-xs text-muted-foreground">
+                        {ai.aiMasterEnabled ? "Disable AI before editing." : "Changes last until Abel restarts. Set startup defaults in config.yaml."}
+                    </p>
+                    <Button size="sm" disabled={!dirty || !saved[provider] || busy} onclick={() => settings(true)}>Apply settings</Button>
+                </div>
+            </fieldset>
+        {/if}
+        {#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
         {#if displayLanguages.length === 0}
             <div class="py-8 flex flex-col items-center justify-center text-muted-foreground space-y-2 border border-dashed border-border/60 rounded-lg">
                 <Languages class="w-6 h-6 opacity-40" />

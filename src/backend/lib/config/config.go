@@ -28,6 +28,10 @@ type Config struct {
 	DefaultBoost          float64      `yaml:"default_boost"`
 	AdminUserCredentials  string       `yaml:"admin_user_credentials"`
 	SessionSecret         string       `yaml:"session_secret"`
+	AIProvider            string       `yaml:"ai_provider"`
+	GeminiAPIKey          string       `yaml:"gemini_api_key"`
+	GeminiTranslateModel  string       `yaml:"gemini_translate_model"`
+	GeminiPrompt          string       `yaml:"gemini_prompt"`
 	OpenAIAPIKey          string       `yaml:"openai_api_key"`
 	OpenAITranslateModel  string       `yaml:"openai_translate_model"`
 	OpenAITranscribeModel string       `yaml:"openai_transcribe_model"`
@@ -60,7 +64,7 @@ func (cfg *Config) ResolveLanguageName(code string) string {
 func (cfg *Config) ResolveLanguageCode(name string) string {
 	lowerName := strings.ToLower(name)
 	for _, l := range cfg.AILanguages {
-		if strings.ToLower(l.Name) == lowerName {
+		if strings.ToLower(l.Name) == lowerName || strings.ToLower(l.Code) == lowerName {
 			return l.Code
 		}
 	}
@@ -186,6 +190,20 @@ func LoadConfig(path string) (*Config, error) {
 	// Load credentials using dedicated function with relative path resolution
 	cfg.Credentials = LoadCredentials(path, cfg.AdminUserCredentials)
 
+	cfg.AIProvider = strings.ToLower(strings.TrimSpace(cfg.AIProvider))
+	if cfg.AIProvider == "" {
+		cfg.AIProvider = "openai"
+	}
+	if cfg.AIProvider != "openai" && cfg.AIProvider != "gemini" {
+		return nil, fmt.Errorf("ai_provider must be openai or gemini")
+	}
+	cfg.GeminiAPIKey = strings.TrimSpace(cfg.GeminiAPIKey)
+	if cfg.GeminiAPIKey == "" {
+		cfg.GeminiAPIKey = strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
+	}
+	if cfg.GeminiTranslateModel == "" {
+		cfg.GeminiTranslateModel = "gemini-4-live-translate"
+	}
 	if cfg.OpenAIAPIKey == "" {
 		cfg.OpenAIAPIKey = strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
 	}
@@ -207,7 +225,8 @@ func LoadConfig(path string) (*Config, error) {
 		cfg.AILanguages = []AILanguage{
 			{Code: "en", Name: "English"},
 			{Code: "nl", Name: "Dutch"},
-			{Code: "pt", Name: "Portuguese"},
+			{Code: "pt", Name: "Português (Portugal)"},
+			{Code: "pt-BR", Name: "Português (Brasil)"},
 			{Code: "es", Name: "Spanish"},
 			{Code: "fr", Name: "French"},
 			{Code: "de", Name: "German"},
@@ -219,4 +238,21 @@ func LoadConfig(path string) (*Config, error) {
 	}
 
 	return &cfg, nil
+}
+
+func (cfg *Config) HasProviderKey(provider string) bool {
+	return (provider == "gemini" && cfg.GeminiAPIKey != "") || (provider == "openai" && cfg.OpenAIAPIKey != "")
+}
+
+// HasLanguage limits public stream requests to feeds the admin configured.
+func (cfg *Config) HasLanguage(code string) bool {
+	if code == cfg.AIOriginalLanguage {
+		return true
+	}
+	for _, lang := range cfg.AILanguages {
+		if code == lang.Code {
+			return true
+		}
+	}
+	return false
 }

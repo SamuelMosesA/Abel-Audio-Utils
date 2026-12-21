@@ -24,6 +24,7 @@ import (
 )
 
 type TranscriptionManager struct {
+	settings           state.ProviderSettings
 	Config             *config.Config
 	AppState           *state.AppState
 	APIKey             string
@@ -160,6 +161,9 @@ func (m *TranscriptionManager) GetChannel(language string) chan []float32 {
 		return session.AudioOut
 	}
 
+	if !m.Enabled.Load() {
+		return nil
+	}
 	audioOut := make(chan []float32, m.AudioOutBufferSize)
 	audioIn := make(chan []byte, m.AudioInBufferSize)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -171,7 +175,19 @@ func (m *TranscriptionManager) GetChannel(language string) chan []float32 {
 		cancel:   cancel,
 	}
 	m.Sessions.Store(language, session)
-	go m.runSession(session)
+	if m.settings.Provider == "gemini" {
+		client := geminiClient{cfg: m.Config, app: m.AppState, prompt: m.settings.Prompt, original: true, broadcast: func(text string) {
+			m.Mu.Lock()
+			defer m.Mu.Unlock()
+			BroadcastSubtitle(&m.Subscribers, language, text)
+		}}
+		go func() {
+			defer m.finishSession(session)
+			client.run(session)
+		}()
+	} else {
+		go m.runSession(session)
+	}
 	return audioOut
 }
 
@@ -183,7 +199,10 @@ func (m *TranscriptionManager) OnNewAudioChunk(chunk []float32) {
 	if !m.Enabled.Load() {
 		return
 	}
-	pcm := DownsampleChunkForAI(chunk, m.AppState, m.Config)
+	m.Mu.Lock()
+	gemini := m.settings.Provider == "gemini"
+	m.Mu.Unlock()
+	pcm := providerPCM(chunk, m.AppState, m.Config, gemini)
 	if len(pcm) == 0 {
 		return
 	}
@@ -192,6 +211,9 @@ func (m *TranscriptionManager) OnNewAudioChunk(chunk []float32) {
 
 	// Auto-start if subscribers exist
 	m.Subscribers.Range(func(lang string, _ []chan string) bool {
+		if m.AppState != nil && m.AppState.IsLanguageBlocked(lang) {
+			return true
+		}
 		if _, ok := m.Sessions.Load(lang); !ok {
 			now := time.Now()
 			if last, ok := m.LastRestart.Load(lang); ok && now.Sub(last) < 5*time.Second {
@@ -204,6 +226,8 @@ func (m *TranscriptionManager) OnNewAudioChunk(chunk []float32) {
 		return true
 	})
 
+	m.Mu.Lock()
+	defer m.Mu.Unlock()
 	m.Sessions.Range(func(_ string, s *RealtimeSession) bool {
 		// Push raw audio directly to output for low-latency bypass
 		select {
@@ -223,8 +247,7 @@ func (m *TranscriptionManager) OnNewAudioChunk(chunk []float32) {
 func (m *TranscriptionManager) runSession(s *RealtimeSession) {
 	logger := slog.With("component", "openai")
 	logger.Info("Starting transcription session", slog.String("ai.language", s.Language))
-	defer m.Sessions.Delete(s.Language)
-	defer close(s.AudioOut)
+	defer m.finishSession(s)
 
 	url := fmt.Sprintf("wss://api.openai.com/v1/realtime?model=%s", m.Model)
 	header := http.Header{}
@@ -289,7 +312,9 @@ func (m *TranscriptionManager) runSession(s *RealtimeSession) {
 					delta, _ = raw["transcript"].(string)
 				}
 				if delta != "" {
+					m.Mu.Lock()
 					BroadcastSubtitle(&m.Subscribers, s.Language, delta)
+					m.Mu.Unlock()
 				}
 			} else if raw["type"] == "response.done" {
 				if respObj, ok := raw["response"].(map[string]interface{}); ok {
@@ -333,4 +358,11 @@ func (m *TranscriptionManager) runSession(s *RealtimeSession) {
 			return
 		}
 	}
+}
+
+func (m *TranscriptionManager) finishSession(s *RealtimeSession) {
+	m.Mu.Lock()
+	defer m.Mu.Unlock()
+	m.Sessions.Delete(s.Language)
+	close(s.AudioOut)
 }

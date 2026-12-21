@@ -48,6 +48,13 @@ func UpdateAIStreams(appState *state.AppState, cfg *config.Config) gin.HandlerFu
 			return
 		}
 
+		if req.Action == "toggle_master" && req.Enabled != nil && *req.Enabled {
+			if manager, ok := appState.Translator.(state.ProviderControl); ok && !cfg.HasProviderKey(manager.Settings().Provider) {
+				c.JSON(http.StatusConflict, gin.H{"error": "Configure the selected provider API key and restart Abel"})
+				return
+			}
+		}
+
 		var shouldCloseAll bool
 		var shouldStopLanguage bool
 		var resolvedStopLanguage string
@@ -206,6 +213,7 @@ func SubtitlesHandler(appState *state.AppState, cfg *config.Config) gin.HandlerF
 		if lang == "" || lang == "default" || lang == "subtitles" {
 			lang = cfg.AIOriginalLanguage
 		}
+		lang = cfg.ResolveLanguageCode(lang)
 		resolvedLang := cfg.ResolveLanguageName(lang)
 
 		connLogger := logger.With(
@@ -220,6 +228,11 @@ func SubtitlesHandler(appState *state.AppState, cfg *config.Config) gin.HandlerF
 		if appState.IsLanguageBlocked(lang) || appState.IsLanguageBlocked(resolvedLang) {
 			connLogger.Warn("Subtitles connection rejected: language is blocked via killswitch")
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Language translation is blocked"})
+			return
+		}
+
+		if !cfg.HasLanguage(lang) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Unknown AI language"})
 			return
 		}
 
@@ -277,5 +290,35 @@ func SubtitlesHandler(appState *state.AppState, cfg *config.Config) gin.HandlerF
 				flusher.Flush()
 			}
 		}
+	}
+}
+
+// AIProviderSettings is admin-only. Public stream metadata must never contain the prompt or keys.
+func AIProviderSettings(app *state.AppState, cfg *config.Config) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		manager, ok := app.Translator.(state.ProviderControl)
+		if !ok {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "AI unavailable"})
+			return
+		}
+		if c.Request.Method == http.MethodPost {
+			var settings state.ProviderSettings
+			if c.ShouldBindJSON(&settings) != nil || (settings.Provider != "gemini" && settings.Provider != "openai") || len([]rune(settings.Prompt)) > 4000 {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid provider or prompt"})
+				return
+			}
+			if err := manager.Configure(settings); err != nil {
+				c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+				return
+			}
+		}
+		settings := manager.Settings()
+		c.JSON(http.StatusOK, gin.H{
+			"provider": settings.Provider,
+			"prompt":   settings.Prompt,
+			"gemini":   cfg.HasProviderKey("gemini"),
+			"openai":   cfg.HasProviderKey("openai"),
+			"model":    cfg.GeminiTranslateModel,
+		})
 	}
 }
